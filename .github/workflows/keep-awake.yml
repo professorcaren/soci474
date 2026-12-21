@@ -1,0 +1,19 @@
+# Keeps the free Supabase project from pausing (it pauses after about a week
+# with no activity). One small read every three days. The key is the public
+# one already in config.js.
+name: Keep Supabase awake
+on:
+  schedule:
+    - cron: "17 13 */3 * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read one row
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            "https://vsqafqhvrbthehkbwiui.supabase.co/rest/v1/zones?select=name&limit=1" \
+            -H "apikey: sb_publishable_be5AQmYZt9W7bJqkY7lYGw_5MJZDJ1e")
+          echo "Supabase answered $code"
+          test "$code" = 200
