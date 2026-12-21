@@ -1,5 +1,5 @@
-import { sb, $, h, countdown } from './lib.js?v=7fb15105';
-import { formGroups, buildHistory, placeLate } from './pairing.js?v=7fb15105';
+import { sb, $, h, countdown } from './lib.js?v=72eb74d6';
+import { formGroups, buildHistory, placeLate } from './pairing.js?v=72eb74d6';
 import QRCode from 'https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm';
 
 const app = $('#app');

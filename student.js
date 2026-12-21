@@ -1,4 +1,4 @@
-import { sb, $, h, md, countdown, STAGE_FORMS } from './lib.js?v=7fb15105';
+import { sb, $, h, md, countdown, STAGE_FORMS } from './lib.js?v=72eb74d6';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -68,7 +68,7 @@ async function loadSession() {
   session = s;
   const { data: acts } = await sb.from('activities').select('*').eq('session_id', sessionId).order('sort');
   activities = acts || [];
-  const { data: asg } = await sb.from('assignments').select('*').in('activity_id', activities.map((a) => a.id));
+  const { data: asg } = await sb.from('assignments').select('*').eq('student_id', me.id).in('activity_id', activities.map((a) => a.id));
   mine = new Map((asg || []).map((a) => [a.activity_id, a]));
 }
 
@@ -81,12 +81,12 @@ async function render() {
   clearInterval(tick);
   const act = current();
   if (!act) {
-    const at = session.pair_at ? ` Pairings at ${session.pair_at.slice(0, 5)}.` : '';
+    const next = activities.find((x) => !mine.has(x.id));
     return show(
       h('div', { class: 'card center' },
         h('p', { class: 'big' }, "You're in."),
-        h('p', {}, `${session.title}.${at}`),
-        h('p', { class: 'muted' }, `Signed in as ${me.display_name}.`)),
+        h('p', { class: 'muted' }, `Signed in as ${me.display_name}. Your role and partner will appear here.`)),
+      ...(next ? scenarioCard(next, 'Read while you wait') : []),
     );
   }
   const a = mine.get(act.id);
@@ -96,9 +96,10 @@ async function render() {
 
   const head = h('div', { class: 'card' },
     h('p', { class: 'muted' }, act.title),
-    h('h2', {}, a.role_key === 'observer' ? 'You are observing' : label(a.role_key)),
-    h('p', {}, a.zone ? `Zone ${a.zone} · ` : '', a.group_no > 0 ? `Group ${a.group_no}` : ''),
-    others.length ? h('p', {}, 'With: ', others.map((m) => `${m.display_name} (${label(m.role_key)})`).join(', ')) : null,
+    h('h2', {}, a.role_key === 'observer' ? 'You are observing' : `You are ${label(a.role_key)}`),
+    others.length ? h('p', {}, others.length === 1 ? 'Partner: ' : 'Group: ',
+      others.map((m) => `${m.display_name} (${label(m.role_key)})`).join(', ')) : null,
+    a.zone ? h('p', {}, `Sit: ${zoneName(a.zone)}`) : null,
   );
 
   const timer = h('div', { class: 'timer' });
@@ -108,29 +109,40 @@ async function render() {
     tick = setInterval(upd, 1000);
   }
 
-  const general = h('div', { class: 'card' });
-  general.innerHTML = md(act.general || '');
-
   const roleCards = [];
   if (a.role_key !== 'observer' || act.revealed) {
     const { data: texts } = await sb.from('role_texts').select('role_key, body').eq('activity_id', act.id);
     for (const t of texts || []) {
       if (!act.revealed && t.role_key !== a.role_key) continue;
       const c = h('div', { class: t.role_key === a.role_key ? 'card private' : 'card' },
-        h('h3', {}, act.revealed ? label(t.role_key) : 'Your private role'));
+        h('h3', {}, act.revealed ? label(t.role_key) : 'Your role'));
       c.insertAdjacentHTML('beforeend', md(t.body));
       roleCards.push(c);
     }
   }
 
   const forms = await renderForms(act, a);
-  show(timer, head, ...forms, ...roleCards, general);
+  show(timer, head, ...scenarioCard(act, 'The situation'), ...roleCards, ...forms);
+}
+
+function scenarioCard(act, heading) {
+  if (!act.general) return [];
+  const c = h('div', { class: 'card' }, h('p', { class: 'muted' }, act.title), h('h3', {}, heading));
+  c.insertAdjacentHTML('beforeend', md(act.general));
+  return [c];
+}
+
+// 'L-front' -> 'Left section, front'; 'Floor' -> 'The floor at the front'
+function zoneName(z) {
+  const [side, row] = z.split('-');
+  const sides = { L: 'Left section', C: 'Center section', R: 'Right section' };
+  return sides[side] ? `${sides[side]}, ${row}` : z === 'Floor' ? 'The floor at the front' : z;
 }
 
 async function renderForms(act, a) {
   const open = STAGE_FORMS[act.status] || [];
   const out = [];
-  const { data: prev } = await sb.from('responses').select('form_key, data').eq('activity_id', act.id);
+  const { data: prev } = await sb.from('responses').select('form_key, data').eq('activity_id', act.id).eq('student_id', me.id);
   const prevBy = Object.fromEntries((prev || []).map((r) => [r.form_key, r.data]));
   let dealPrev = null;
   if (open.includes('deal') && a.group_no > 0) {
