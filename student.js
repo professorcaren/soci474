@@ -1,4 +1,4 @@
-import { sb, $, h, md, elapsed, STAGE_FORMS } from './lib.js?v=5a5cbf80';
+import { sb, $, h, md, elapsed, STAGE_FORMS } from './lib.js?v=42d86d77';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -103,6 +103,7 @@ async function render() {
       others.map((m) => `${m.display_name} (${label(m.role_key)})`).join(', ')) : null,
     teammates.length ? h('p', { class: 'team' },
       `You and ${teammates.map((m) => m.display_name).join(' and ')} are both on ${label(a.role_key)}, so work together as a team.`) : null,
+    a.role_key === 'observer' ? h('p', {}, "Sit with this group and watch how they negotiate. You'll be asked what you saw.") : null,
     a.zone ? h('p', {}, `Sit: ${zoneName(a.zone)}`) : null,
   );
 
