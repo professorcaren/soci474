@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=c21390fc';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=1a14a564';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -27,9 +27,10 @@ export function md(text = '') {
   }).join('');
 }
 
-export function countdown(endsAt) {
-  if (!endsAt) return '';
-  const s = Math.max(0, Math.round((new Date(endsAt) - Date.now()) / 1000));
+// Time since a round started, as m:ss.
+export function elapsed(startedAt) {
+  if (!startedAt) return '';
+  const s = Math.max(0, Math.round((Date.now() - new Date(startedAt)) / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 

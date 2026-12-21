@@ -1,4 +1,4 @@
-import { sb, $, h, md, countdown, STAGE_FORMS } from './lib.js?v=c21390fc';
+import { sb, $, h, md, elapsed, STAGE_FORMS } from './lib.js?v=1a14a564';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -103,8 +103,8 @@ async function render() {
   );
 
   const timer = h('div', { class: 'timer' });
-  if (act.status === 'running' && act.timer_ends_at) {
-    const upd = () => { timer.textContent = countdown(act.timer_ends_at); };
+  if (act.status === 'running' && act.started_at) {
+    const upd = () => { timer.textContent = elapsed(act.started_at); };
     upd();
     tick = setInterval(upd, 1000);
   }

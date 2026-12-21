@@ -1,5 +1,5 @@
-import { sb, $, h, countdown } from './lib.js?v=c21390fc';
-import { formGroups, buildHistory, placeLate } from './pairing.js?v=c21390fc';
+import { sb, $, h, elapsed } from './lib.js?v=1a14a564';
+import { formGroups, buildHistory, placeLate } from './pairing.js?v=1a14a564';
 import QRCode from 'https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm';
 
 const app = $('#app');
@@ -145,39 +145,38 @@ async function renderSession() {
   if (running) {
     tick = setInterval(() => {
       const el = $(`#timer-${running.id}`);
-      if (el) el.textContent = countdown(running.timer_ends_at);
+      if (el) el.textContent = elapsed(running.started_at);
     }, 1000);
   }
 }
 
 const NEXT_STEP = {
   draft: () => 'Next: press Pair once everyone has scanned in.',
-  paired: () => 'Phones now show roles and seats. Press Start when people are together (a countdown is optional).',
+  paired: () => 'Phones now show roles and seats. Press Start when people are together; the clock counts up.',
   running: () => 'Negotiating. Late arrivals can still be placed.',
   closed: (a) => (a.revealed ? 'Roles are revealed. Results update below.' : 'Done. Reveal all roles for the debrief.'),
 };
 
 function activityCard(a) {
-  const minutes = h('input', { type: 'number', min: 1, max: 60, class: 'short', placeholder: 'min', title: 'Optional countdown in minutes; leave blank for none' });
   const btn = (label, fn, cls = '') => h('button', { class: cls, onclick: async () => { await fn(); await refreshActivities(); renderSession(); } }, label);
   const controls = {
     draft: [btn('Pair', () => pair(a), 'primary')],
-    paired: [minutes, btn('Start', () => setStatus(a, 'running', Number(minutes.value)), 'primary'), btn('Fill late arrivals', () => fillLate(a)), btn('Unpair', () => unpair(a))],
+    paired: [btn('Start', () => setStatus(a, 'running'), 'primary'), btn('Fill late arrivals', () => fillLate(a)), btn('Unpair', () => unpair(a))],
     running: [btn('Stop', () => setStatus(a, 'closed'), 'primary'), btn('Fill late arrivals', () => fillLate(a))],
-    closed: [btn(a.revealed ? 'Hide roles' : 'Reveal all roles', () => sb.from('activities').update({ revealed: !a.revealed }).eq('id', a.id)), btn('Reopen', () => setStatus(a, 'running', Number(minutes.value))), minutes],
+    closed: [btn(a.revealed ? 'Hide roles' : 'Reveal all roles', () => sb.from('activities').update({ revealed: !a.revealed }).eq('id', a.id)), btn('Reopen', () => setStatus(a, 'running'))],
   }[a.status];
   return h('div', { class: 'card' },
     h('h2', {}, a.title, ' ', h('span', { class: 'tag' }, a.status)),
     h('p', { class: 'muted' }, NEXT_STEP[a.status](a)),
-    a.status === 'running' && a.timer_ends_at ? h('p', { class: 'timer', id: `timer-${a.id}` }, countdown(a.timer_ends_at)) : null,
+    a.status === 'running' ? h('p', { class: 'timer', id: `timer-${a.id}` }, elapsed(a.started_at)) : null,
     h('div', { class: 'controls' }, controls),
     h('div', { id: `groups-${a.id}` }),
     h('div', { id: `results-${a.id}` }));
 }
 
-async function setStatus(a, status, minutes) {
+async function setStatus(a, status) {
   const patch = { status };
-  if (status === 'running') patch.timer_ends_at = minutes > 0 ? new Date(Date.now() + minutes * 60000).toISOString() : null;
+  if (status === 'running') patch.started_at = new Date().toISOString();
   await sb.from('activities').update(patch).eq('id', a.id);
 }
 
@@ -219,7 +218,7 @@ async function fillLate(a) {
 
 async function unpair(a) {
   await sb.from('assignments').delete().eq('activity_id', a.id);
-  await sb.from('activities').update({ status: 'draft', timer_ends_at: null, revealed: false }).eq('id', a.id);
+  await sb.from('activities').update({ status: 'draft', started_at: null, revealed: false }).eq('id', a.id);
 }
 
 // Results ------------------------------------------------------------------------
