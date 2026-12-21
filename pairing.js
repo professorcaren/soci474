@@ -121,14 +121,21 @@ export function formGroups({
 
   // Remainders: spread across different groups in the extra role, or observe.
   // If groups ran out (very small class), leftovers observe.
-  leftovers.forEach((id, k) => {
+  // Each leftover goes to a group with the fewest extras so far, preferring
+  // one with no past partners in it.
+  const extras = groups.map(() => 0);
+  leftovers.forEach((id) => {
     if (groups.length === 0) {
       out.push({ group: 0, role: 'observer', studentId: id });
-    } else {
-      // With pre-set sides, a leftover would unbalance a group, so they observe.
-      const role = sides ? 'observer' : extraRole || 'observer';
-      out.push({ group: (k % groups.length) + 1, role, studentId: id });
+      return;
     }
+    // With pre-set sides, a leftover would unbalance a group, so they observe.
+    const role = sides ? 'observer' : extraRole || 'observer';
+    const fewest = Math.min(...extras);
+    const order = shuffle(groups.map((_, g) => g), rng).filter((g) => extras[g] === fewest);
+    const g = order.reduce((best, c) => (repeatCost([[id, ...groups[c]]], history) < repeatCost([[id, ...groups[best]]], history) ? c : best));
+    extras[g]++;
+    out.push({ group: g + 1, role, studentId: id });
   });
 
   // Attach observers round-robin.

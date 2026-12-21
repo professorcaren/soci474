@@ -1,4 +1,4 @@
-import { sb, $, h, md, elapsed, STAGE_FORMS } from './lib.js?v=7e381113';
+import { sb, $, h, md, elapsed, STAGE_FORMS } from './lib.js?v=5a5cbf80';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -93,8 +93,8 @@ async function render() {
   const label = (k) => (act.role_labels || {})[k] || k;
   const { data: members } = await sb.rpc('group_members', { act: act.id });
   const others = (members || []).filter((m) => !m.is_me);
-  // Extras share a role (e.g. two Side A's in a group of three): say so.
-  const teammates = a.role_key === 'observer' ? [] : others.filter((m) => m.role_key === a.role_key);
+  // Same side (same role, or same club with different roles): say they're a team.
+  const teammates = a.role_key === 'observer' ? [] : others.filter((m) => label(m.role_key) === label(a.role_key));
 
   const head = h('div', { class: 'card' },
     h('p', { class: 'muted' }, act.title),
