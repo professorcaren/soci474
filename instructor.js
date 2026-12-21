@@ -1,15 +1,9 @@
-import { sb, $, h, countdown, sha256hex } from './lib.js';
-import { formGroups, buildHistory, placeLate } from './pairing.js';
+import { sb, $, h, countdown, sha256hex } from './lib.js?v=a3ad7778';
+import { formGroups, buildHistory, placeLate } from './pairing.js?v=a3ad7778';
 import QRCode from 'https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm';
 
 const app = $('#app');
 const studentPage = new URL('./', location.href).href;
-
-// Default seat zones for Chapman 125: three sections, front and back, plus the floor.
-const CHAPMAN_ZONES = [
-  ['L-front', 5, 1], ['C-front', 5, 2], ['R-front', 5, 3],
-  ['L-back', 5, 4], ['C-back', 5, 5], ['R-back', 5, 6], ['Floor', 3, 7],
-];
 
 let session = null;
 let activities = [];
@@ -71,34 +65,47 @@ async function checkStaff() {
   return false;
 }
 
-// Home: sessions, students, zones ----------------------------------------------
+// Home: open today's class (or the next one) -----------------------------------
+
+let sessions = [];
 
 async function home() {
   stopTimers();
-  const { data: sessions } = await sb.from('sessions').select('*').order('class_date');
-  const { count } = await sb.from('students').select('*', { count: 'exact', head: true });
-  const file = h('input', { type: 'file', accept: '.json' });
-  const n = h('input', { type: 'number', value: 60, min: 1, max: 150 });
-
-  show(
-    h('div', { class: 'card' }, h('h2', {}, 'Sessions'),
-      (sessions || []).map((s) => h('p', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); openSession(s.id); } },
-        `${s.class_date} · ${s.title}`))),
-      h('p', { class: 'muted' }, 'Load a session from an activities file (e.g. activities/day1.json):'),
-      file, h('button', { onclick: () => loadFile(file.files[0]) }, 'Load')),
-    h('div', { class: 'card' }, h('h2', {}, 'Students'),
-      h('p', {}, `${count ?? 0} personal links issued.`),
-      h('p', { class: 'muted' }, 'Generate new links (downloads a CSV once; links cannot be shown again):'),
-      n, h('button', { onclick: () => makeLinks(Number(n.value)) }, 'Generate')),
-    h('div', { class: 'card' }, h('h2', {}, 'Seat zones'),
-      h('button', { onclick: setZones }, 'Use Chapman 125 zones')),
-    h('p', { class: 'muted' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); setPassword(); } }, 'Set a password for signing in')),
-  );
+  const { data } = await sb.from('sessions').select('*').not('slug', 'is', null).order('class_date');
+  sessions = data || [];
+  if (!sessions.length) {
+    return show(h('div', { class: 'card' }, h('h2', {}, 'No class days yet'),
+      h('p', {}, 'Class days are added from the course repo with `npm run sync`.'), setupLinks()));
+  }
+  const today = new Date().toLocaleDateString('en-CA');
+  const pick = sessions.find((x) => x.class_date >= today) || sessions[sessions.length - 1];
+  openSession(pick.id);
 }
 
-async function setZones() {
-  await sb.from('zones').upsert(CHAPMAN_ZONES.map(([name, capacity, sort]) => ({ name, capacity, sort })));
-  alertCard('Zones set.');
+function dayPicker() {
+  const today = new Date().toLocaleDateString('en-CA');
+  const label = (x) => {
+    const d = new Date(`${x.class_date}T12:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    return `${d} · ${x.title}${x.class_date === today ? ' (today)' : ''}`;
+  };
+  return h('select', { class: 'day-picker', onchange: (e) => openSession(e.target.value) },
+    sessions.map((x) => h('option', { value: x.id, selected: x.id === session.id }, label(x))));
+}
+
+function setupLinks() {
+  const link = (text, fn) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); fn(); } }, text);
+  return h('p', { class: 'muted small center' }, link('Personal links', linksView), ' · ', link('Set a password', setPassword));
+}
+
+async function linksView() {
+  stopTimers();
+  const { count } = await sb.from('students').select('*', { count: 'exact', head: true });
+  const n = h('input', { type: 'number', value: 65, min: 1, max: 150, class: 'short' });
+  show(h('div', { class: 'card' }, h('h2', {}, 'Personal links'),
+    h('p', {}, `${count ?? 0} links issued so far.`),
+    h('p', { class: 'muted' }, 'Each click makes new links and downloads them as a CSV, once. They cannot be shown again, so keep the file somewhere private and send each student theirs through Canvas.'),
+    h('div', { class: 'controls' }, n, h('button', { onclick: () => makeLinks(Number(n.value)) }, 'Make links')),
+    h('p', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); home(); } }, 'Back'))));
 }
 
 async function makeLinks(n) {
@@ -114,25 +121,7 @@ async function makeLinks(n) {
   if (error) return alertCard(error.message);
   const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
   h('a', { href: URL.createObjectURL(blob), download: 'student-links.csv' }).click();
-  home();
-}
-
-async function loadFile(file) {
-  if (!file) return;
-  const spec = JSON.parse(await file.text());
-  const { data: s, error } = await sb.from('sessions').insert(spec.session).select().single();
-  if (error) return alertCard(error.message);
-  for (const [i, a] of spec.activities.entries()) {
-    const { data: act, error: e2 } = await sb.from('activities').insert({
-      session_id: s.id, sort: i + 1, title: a.title, roles: a.roles, extra_role: a.extra_role ?? null,
-      observers_per_group: a.observers_per_group ?? 0, forms: a.forms ?? {}, general: a.general ?? '',
-      role_labels: a.role_labels ?? {},
-    }).select().single();
-    if (e2) return alertCard(e2.message);
-    const texts = Object.entries(a.role_texts || {}).map(([role_key, body]) => ({ activity_id: act.id, role_key, body }));
-    if (texts.length) await sb.from('role_texts').insert(texts);
-  }
-  openSession(s.id);
+  linksView();
 }
 
 function alertCard(text) {
@@ -171,10 +160,11 @@ async function renderSession() {
 
   const cards = activities.map((a) => activityCard(a));
   show(
-    h('p', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); home(); } }, '← Sessions')),
+    dayPicker(),
     h('div', { class: 'card center' }, h('h2', {}, session.title), canvas,
       h('p', { class: 'big', id: 'count' }, '…'), h('p', { class: 'muted small' }, url)),
     ...cards,
+    setupLinks(),
   );
   updateCount();
   for (const a of activities) if (a.status !== 'draft') showResults(a);
@@ -187,6 +177,13 @@ async function renderSession() {
   }
 }
 
+const NEXT_STEP = {
+  draft: () => 'Next: press Pair once everyone has scanned in.',
+  paired: () => 'Phones now show roles and seats. Start the timer when people are sitting together.',
+  running: () => 'Negotiating. Late arrivals can still be placed.',
+  closed: (a) => (a.revealed ? 'Roles are revealed. Results update below.' : 'Done. Reveal all roles for the debrief.'),
+};
+
 function activityCard(a) {
   const minutes = h('input', { type: 'number', value: 8, min: 1, max: 60, class: 'short' });
   const btn = (label, fn, cls = '') => h('button', { class: cls, onclick: async () => { await fn(); await refreshActivities(); renderSession(); } }, label);
@@ -198,6 +195,7 @@ function activityCard(a) {
   }[a.status];
   return h('div', { class: 'card' },
     h('h2', {}, a.title, ' ', h('span', { class: 'tag' }, a.status)),
+    h('p', { class: 'muted' }, NEXT_STEP[a.status](a)),
     a.status === 'running' ? h('p', { class: 'timer', id: `timer-${a.id}` }, countdown(a.timer_ends_at)) : null,
     h('div', { class: 'controls' }, controls),
     h('div', { id: `groups-${a.id}` }),

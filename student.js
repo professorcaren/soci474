@@ -1,4 +1,4 @@
-import { sb, $, h, md, countdown, STAGE_FORMS } from './lib.js';
+import { sb, $, h, md, countdown, STAGE_FORMS } from './lib.js?v=a3ad7778';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
