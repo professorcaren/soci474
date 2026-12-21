@@ -1,5 +1,5 @@
-import { sb, $, h, elapsed } from './lib.js?v=921d0a83';
-import { formGroups, buildHistory, placeLateArrivals } from './pairing.js?v=921d0a83';
+import { sb, $, h, elapsed } from './lib.js?v=7e381113';
+import { formGroups, buildHistory, placeLateArrivals } from './pairing.js?v=7e381113';
 import QRCode from 'https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm';
 
 const app = $('#app');
@@ -241,6 +241,13 @@ async function showResults(a) {
     const roleOf = new Map((asg || []).map((x) => [x.student_id, x.role_key]));
     const groups = new Set((asg || []).filter((x) => x.group_no > 0).map((x) => x.group_no)).size;
     const parts = [h('p', { class: 'muted' }, `${groups} groups · ${(res || []).length} deals logged · ${(resp || []).length} form answers`)];
+    const signoff = (res || []).filter((r) => ['signed', 'sent_back'].includes(r.data?.status));
+    if (signoff.length) {
+      const firstTry = signoff.filter((r) => r.data.status === 'signed' && r.data.attempt === 1).length;
+      const backOnce = signoff.filter((r) => r.data.attempt > 1 || r.data.status === 'sent_back').length;
+      const signedNow = signoff.filter((r) => r.data.status === 'signed').length;
+      parts.push(h('p', { class: 'big' }, `Signed first try: ${firstTry} · Sent back at least once: ${backOnce} · Signed now: ${signedNow}`));
+    }
     for (const [key, f] of Object.entries(a.forms || {})) {
       const rows = key === 'deal'
         ? (res || []).map((r) => ({ data: r.data, role: 'group' }))

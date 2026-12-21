@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=921d0a83';
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js?v=7e381113';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -35,4 +35,5 @@ export function elapsed(startedAt) {
 }
 
 // Which forms are open at each activity stage.
-export const STAGE_FORMS = { paired: ['before'], running: ['before'], closed: ['after', 'deal'] };
+// Deals can be logged (and re-logged after an officer sends one back) while a round runs.
+export const STAGE_FORMS = { paired: ['before'], running: ['before', 'deal'], closed: ['after', 'deal'] };

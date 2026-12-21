@@ -1,4 +1,4 @@
-import { sb, $, h, md, elapsed, STAGE_FORMS } from './lib.js?v=921d0a83';
+import { sb, $, h, md, elapsed, STAGE_FORMS } from './lib.js?v=7e381113';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -98,11 +98,11 @@ async function render() {
 
   const head = h('div', { class: 'card' },
     h('p', { class: 'muted' }, act.title),
-    h('h2', {}, a.role_key === 'observer' ? 'You are observing' : `You are ${label(a.role_key)}`),
+    h('h2', {}, a.role_key === 'observer' ? 'You are observing' : `You're on ${label(a.role_key)}`),
     others.length ? h('p', {}, others.length === 1 ? 'Partner: ' : 'Group: ',
       others.map((m) => `${m.display_name} (${label(m.role_key)})`).join(', ')) : null,
     teammates.length ? h('p', { class: 'team' },
-      `You and ${teammates.map((m) => m.display_name).join(' and ')} are both ${label(a.role_key)}, so work together as a team.`) : null,
+      `You and ${teammates.map((m) => m.display_name).join(' and ')} are both on ${label(a.role_key)}, so work together as a team.`) : null,
     a.zone ? h('p', {}, `Sit: ${zoneName(a.zone)}`) : null,
   );
 
@@ -126,7 +126,21 @@ async function render() {
   }
 
   const forms = await renderForms(act, a);
-  show(timer, head, ...scenarioCard(act, 'The situation'), ...roleCards, ...forms);
+  show(timer, head, ...(await officerCard(act, a)), ...scenarioCard(act, 'The situation'), ...roleCards, ...forms);
+}
+
+// The latest message from this side's officer, if a logged deal came back.
+async function officerCard(act, a) {
+  const { data: res } = await sb.from('results').select('data').eq('activity_id', act.id).eq('group_no', a.group_no).maybeSingle();
+  if (res?.data?.status !== 'sent_back') return [];
+  const { data } = await sb.from('officer_messages').select('body, signed, attempt')
+    .eq('activity_id', act.id).eq('group_no', a.group_no).eq('role_key', a.role_key).order('attempt', { ascending: false }).limit(1);
+  const m = data?.[0];
+  if (!m) return [];
+  return [h('div', { class: 'card officer' },
+    h('h3', {}, m.signed ? 'Your deal was sent back by the other club' : 'Your deal was sent back'),
+    h('p', {}, m.body),
+    h('p', { class: 'muted' }, 'Work it out with your partner and log a fixed deal below.'))];
 }
 
 function scenarioCard(act, heading) {
@@ -164,6 +178,13 @@ async function renderForms(act, a) {
   return out;
 }
 
+const DEAL_STATUS = {
+  logged: 'Logged. Either of you can change it.',
+  signed: 'Both officers signed. Done!',
+  sent_back: 'Sent back. Read your officer\'s message at the top.',
+  no_deal: 'Logged as no deal.',
+};
+
 function formCard(act, a, key, f, values) {
   const fields = f.questions.map((q) => {
     const v = values?.[q.key];
@@ -177,13 +198,14 @@ function formCard(act, a, key, f, values) {
       input = h('div', { class: 'choices row' }, opts.map((o) =>
         h('label', {}, h('input', { type: 'radio', name: q.key, value: o, checked: String(v) === o }), o)));
     } else if (q.type === 'number') {
-      input = h('input', { type: 'number', name: q.key, inputmode: 'numeric', value: v ?? '' });
+      input = h('input', { type: 'number', name: q.key, inputmode: 'numeric', value: v ?? '', min: q.min, max: q.max });
     } else {
       input = h('textarea', { name: q.key, rows: 3 }, v ?? '');
     }
     return h('div', { class: 'q' }, h('p', {}, q.label), input);
   });
-  const status = h('p', { class: 'muted' }, values ? 'Saved. You can change it.' : '');
+  const saved = key === 'deal' ? DEAL_STATUS[values?.status] : 'Saved. You can change it.';
+  const status = h('p', { class: 'muted' }, values ? saved || 'Logged.' : '');
   const form = h('form', {
     class: 'card form',
     onsubmit: async (e) => {
@@ -195,9 +217,12 @@ function formCard(act, a, key, f, values) {
         if (raw === null || raw === '') continue;
         data[q.key] = q.type === 'number' || q.type === 'scale' ? Number(raw) : raw;
       }
-      const { error } = key === 'deal'
-        ? await sb.from('results').upsert({ activity_id: act.id, group_no: a.group_no, submitted_by: me.id, data }, { onConflict: 'activity_id,group_no' })
-        : await sb.from('responses').upsert({ activity_id: act.id, student_id: me.id, form_key: key, data }, { onConflict: 'activity_id,student_id,form_key' });
+      if (key === 'deal') {
+        const { data: result, error } = await sb.rpc('log_deal', { act: act.id, deal: data });
+        status.textContent = error ? `Not saved: ${error.message}` : DEAL_STATUS[result] || 'Logged.';
+        return;
+      }
+      const { error } = await sb.from('responses').upsert({ activity_id: act.id, student_id: me.id, form_key: key, data }, { onConflict: 'activity_id,student_id,form_key' });
       status.textContent = error ? `Not saved: ${error.message}` : 'Saved. You can change it.';
     },
   }, h('h3', {}, f.title), fields, h('button', { type: 'submit' }, 'Save'), status);
@@ -214,6 +239,9 @@ function subscribe() {
       await loadSession();
       render();
     })
+    // A partner logged a deal, or an officer sent one back.
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'results' }, () => render())
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'officer_messages' }, () => render())
     .subscribe();
 }
 
