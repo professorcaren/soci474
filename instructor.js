@@ -1,5 +1,5 @@
-import { sb, $, h, elapsed } from './lib.js?v=1a14a564';
-import { formGroups, buildHistory, placeLate } from './pairing.js?v=1a14a564';
+import { sb, $, h, elapsed } from './lib.js?v=4cdb8b5e';
+import { formGroups, buildHistory, placeLateArrivals } from './pairing.js?v=4cdb8b5e';
 import QRCode from 'https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm';
 
 const app = $('#app');
@@ -204,16 +204,22 @@ async function fillLate(a) {
   const { data: checks } = await sb.from('checkins').select('student_id').eq('session_id', session.id);
   const { data: cur } = await sb.from('assignments').select('group_no, role_key, zone, student_id').eq('activity_id', a.id);
   const taken = new Set((cur || []).map((c) => c.student_id));
-  const current = (cur || []).map((c) => ({ group: c.group_no, role: c.role_key, zone: c.zone, studentId: c.student_id }));
-  const adds = [];
-  for (const { student_id } of checks || []) {
-    if (taken.has(student_id)) continue;
-    const r = placeLate(student_id, current, a.extra_role);
-    current.push(r);
-    adds.push({ activity_id: a.id, student_id, group_no: r.group, role_key: r.role, zone: r.zone, late: true });
-  }
-  if (adds.length) await sb.from('assignments').insert(adds);
-  alertCard(`${adds.length} late arrival${adds.length === 1 ? '' : 's'} placed.`);
+  const late = (checks || []).map((c) => c.student_id).filter((id) => !taken.has(id));
+  if (!late.length) return alertCard('No late arrivals to place.');
+  const { data: past } = await sb.from('assignments').select('activity_id, group_no, student_id');
+  const history = buildHistory((past || []).map((p) => ({ activityId: p.activity_id, group: p.group_no, studentId: p.student_id })));
+  const { data: zones } = await sb.from('zones').select('*').order('sort');
+  const rows = placeLateArrivals({
+    late, roles: a.roles, extraRole: a.extra_role, history, zones: zones || [],
+    current: (cur || []).map((c) => ({ group: c.group_no, role: c.role_key, zone: c.zone, studentId: c.student_id })),
+  });
+  const { error } = await sb.from('assignments').insert(rows.map((r) => ({
+    activity_id: a.id, student_id: r.studentId, group_no: r.group, role_key: r.role, zone: r.zone, late: true,
+  })));
+  if (error) return alertCard(error.message);
+  const fresh = Math.floor(late.length / a.roles.length);
+  const extra = late.length - fresh * a.roles.length;
+  alertCard(`${late.length} late: ${fresh} new group${fresh === 1 ? '' : 's'}${extra ? `, ${extra} added to a group as ${a.extra_role ? 'an extra' : 'observer'}` : ''}.`);
 }
 
 async function unpair(a) {

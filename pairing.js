@@ -171,6 +171,33 @@ export function placeLate(studentId, current, extraRole) {
   return { group, role: extraRole || 'observer', zone: g.zone, studentId, late: true };
 }
 
+// Fill late arrivals: as many complete new groups as the latecomers make
+// (avoiding repeat partners), then any remainder joins a group in the extra
+// role via placeLate. Existing assignments never change.
+export function placeLateArrivals({
+  late, current, roles, extraRole = null, history = new Map(), zones = [], rng = Math.random,
+}) {
+  const size = roles.length;
+  const pool = shuffle(late, rng);
+  const n = Math.floor(pool.length / size);
+  let groups = [];
+  for (let g = 0; g < n; g++) groups.push(pool.slice(g * size, (g + 1) * size));
+  groups = improve(groups, history, rng);
+  const start = current.reduce((m, r) => Math.max(m, r.group), 0);
+  const rows = [];
+  groups.forEach((members, g) => {
+    members.forEach((id, slot) => rows.push({ group: start + g + 1, role: roles[slot], studentId: id }));
+  });
+  const placed = placeInZones(rows, zones).map((r) => ({ ...r, late: true }));
+  const all = [...current, ...placed];
+  for (const id of pool.slice(n * size)) {
+    const r = placeLate(id, all, extraRole);
+    all.push(r);
+    placed.push(r);
+  }
+  return placed;
+}
+
 // Partner history from past assignments: [{ activityId, group, studentId }].
 export function buildHistory(pastAssignments) {
   const byGroup = new Map();
