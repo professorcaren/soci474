@@ -1,5 +1,5 @@
-import { sb, $, h, countdown, sha256hex } from './lib.js?v=a3ad7778';
-import { formGroups, buildHistory, placeLate } from './pairing.js?v=a3ad7778';
+import { sb, $, h, countdown } from './lib.js?v=7fb15105';
+import { formGroups, buildHistory, placeLate } from './pairing.js?v=7fb15105';
 import QRCode from 'https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm';
 
 const app = $('#app');
@@ -94,34 +94,7 @@ function dayPicker() {
 
 function setupLinks() {
   const link = (text, fn) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); fn(); } }, text);
-  return h('p', { class: 'muted small center' }, link('Personal links', linksView), ' · ', link('Set a password', setPassword));
-}
-
-async function linksView() {
-  stopTimers();
-  const { count } = await sb.from('students').select('*', { count: 'exact', head: true });
-  const n = h('input', { type: 'number', value: 65, min: 1, max: 150, class: 'short' });
-  show(h('div', { class: 'card' }, h('h2', {}, 'Personal links'),
-    h('p', {}, `${count ?? 0} links issued so far.`),
-    h('p', { class: 'muted' }, 'Each click makes new links and downloads them as a CSV, once. They cannot be shown again, so keep the file somewhere private and send each student theirs through Canvas.'),
-    h('div', { class: 'controls' }, n, h('button', { onclick: () => makeLinks(Number(n.value)) }, 'Make links')),
-    h('p', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); home(); } }, 'Back'))));
-}
-
-async function makeLinks(n) {
-  const rows = [];
-  const lines = ['number,token,link'];
-  for (let i = 0; i < n; i++) {
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    const token = btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, (c) => ({ '+': '-', '/': '_', '=': '' }[c]));
-    rows.push({ token_hash: await sha256hex(token) });
-    lines.push(`${i + 1},${token},${studentPage}#t=${token}`);
-  }
-  const { error } = await sb.from('students').insert(rows);
-  if (error) return alertCard(error.message);
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
-  h('a', { href: URL.createObjectURL(blob), download: 'student-links.csv' }).click();
-  linksView();
+  return h('p', { class: 'muted small center' }, link('Set a password', setPassword));
 }
 
 function alertCard(text) {

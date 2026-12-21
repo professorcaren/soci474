@@ -1,9 +1,8 @@
-import { sb, $, h, md, countdown, STAGE_FORMS } from './lib.js?v=a3ad7778';
+import { sb, $, h, md, countdown, STAGE_FORMS } from './lib.js?v=7fb15105';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
 const sessionId = params.get('s');
-const token = new URLSearchParams(location.hash.slice(1)).get('t');
 
 let me = null;
 let session = null;
@@ -19,19 +18,16 @@ function notice(title, text) {
   show(h('div', { class: 'card' }, h('h2', {}, title), h('p', {}, text)));
 }
 
+// Every phone signs in anonymously and joins on its first scan; it stays signed
+// in after that, so pairing can avoid repeat partners from week to week.
 async function signIn() {
-  let { data: { session: auth } } = await sb.auth.getSession();
-  if (!auth && !token) return false;
+  const { data: { session: auth } } = await sb.auth.getSession();
   if (!auth) {
     const { error } = await sb.auth.signInAnonymously();
     if (error) throw error;
   }
-  if (token) {
-    const { error } = await sb.rpc('claim_token', { token });
-    if (error) throw error;
-    history.replaceState(null, '', location.pathname + location.search);
-  }
-  return true;
+  const { error } = await sb.rpc('join_class');
+  if (error) throw error;
 }
 
 async function loadMe() {
@@ -207,7 +203,7 @@ function subscribe() {
 
 async function start() {
   if (!sessionId) {
-    return notice(`Hi, ${me.display_name}.`, "This phone is set up. In class, scan the QR code on the screen to check in.");
+    return notice(`Hi, ${me.display_name}.`, 'In class, scan the QR code on the screen to check in.');
   }
   await checkIn();
   await loadSession();
@@ -217,11 +213,9 @@ async function start() {
 
 (async () => {
   try {
-    if (!(await signIn())) {
-      return notice('Open your personal link first', 'Use the link from Canvas on this phone once. After that, scanning the QR code in class is enough.');
-    }
+    if (!sessionId) return notice('SOCI 474', 'In class, scan the QR code on the screen to check in.');
+    await signIn();
     await loadMe();
-    if (!me) return notice("This phone isn't linked", 'Open your personal link from Canvas again.');
     if (!me.display_name) return askName();
     start();
   } catch (err) {
