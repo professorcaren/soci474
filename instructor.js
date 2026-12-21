@@ -24,16 +24,40 @@ function show(...kids) {
 // Sign-in ------------------------------------------------------------------
 
 async function signInView() {
-  const email = h('input', { type: 'email', placeholder: 'you@unc.edu' });
+  const email = h('input', { type: 'email', placeholder: 'you@unc.edu', autocomplete: 'username' });
+  const pw = h('input', { type: 'password', placeholder: 'Password (if you set one)', autocomplete: 'current-password' });
   const msg = h('p', { class: 'muted' });
   show(h('form', {
     class: 'card',
     onsubmit: async (e) => {
       e.preventDefault();
+      if (pw.value) {
+        const { error } = await sb.auth.signInWithPassword({ email: email.value, password: pw.value });
+        if (error) msg.textContent = error.message;
+        else location.reload();
+        return;
+      }
       const { error } = await sb.auth.signInWithOtp({ email: email.value, options: { emailRedirectTo: location.href } });
       msg.textContent = error ? error.message : 'Check your email for the sign-in link.';
     },
-  }, h('h2', {}, 'Instructor sign-in'), email, h('button', {}, 'Email me a link'), msg));
+  }, h('h2', {}, 'Instructor sign-in'), email, pw,
+  h('button', {}, 'Sign in'),
+  h('p', { class: 'muted' }, 'Leave the password blank to get an email link instead.'), msg));
+}
+
+// Lets the lectern computer sign in without checking email.
+async function setPassword() {
+  const pw = h('input', { type: 'password', placeholder: 'New password (8+ characters)', autocomplete: 'new-password', minlength: 8 });
+  const msg = h('p', { class: 'muted' });
+  show(h('form', {
+    class: 'card',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const { error } = await sb.auth.updateUser({ password: pw.value });
+      msg.textContent = error ? error.message : 'Password set. You can now sign in with it on any computer.';
+    },
+  }, h('h2', {}, 'Set a password'), pw, h('button', {}, 'Save'),
+  h('p', {}, h('a', { href: '#', onclick: (e) => { e.preventDefault(); home(); } }, 'Back')), msg));
 }
 
 async function checkStaff() {
@@ -68,6 +92,7 @@ async function home() {
       n, h('button', { onclick: () => makeLinks(Number(n.value)) }, 'Generate')),
     h('div', { class: 'card' }, h('h2', {}, 'Seat zones'),
       h('button', { onclick: setZones }, 'Use Chapman 125 zones')),
+    h('p', { class: 'muted' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); setPassword(); } }, 'Set a password for signing in')),
   );
 }
 
