@@ -3,7 +3,7 @@ import { formGroups, buildHistory, placeLate } from './pairing.js';
 import QRCode from 'https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm';
 
 const app = $('#app');
-const studentPage = new URL('student.html', location.href).href;
+const studentPage = new URL('./', location.href).href;
 
 // Default seat zones for Chapman 125: three sections, front and back, plus the floor.
 const CHAPMAN_ZONES = [
