@@ -1,4 +1,4 @@
-import { sb, $, h, md, elapsed, STAGE_FORMS } from './lib.js?v=4cdb8b5e';
+import { sb, $, h, md, elapsed, STAGE_FORMS } from './lib.js?v=921d0a83';
 
 const app = $('#app');
 const params = new URLSearchParams(location.search);
@@ -93,12 +93,16 @@ async function render() {
   const label = (k) => (act.role_labels || {})[k] || k;
   const { data: members } = await sb.rpc('group_members', { act: act.id });
   const others = (members || []).filter((m) => !m.is_me);
+  // Extras share a role (e.g. two Side A's in a group of three): say so.
+  const teammates = a.role_key === 'observer' ? [] : others.filter((m) => m.role_key === a.role_key);
 
   const head = h('div', { class: 'card' },
     h('p', { class: 'muted' }, act.title),
     h('h2', {}, a.role_key === 'observer' ? 'You are observing' : `You are ${label(a.role_key)}`),
     others.length ? h('p', {}, others.length === 1 ? 'Partner: ' : 'Group: ',
       others.map((m) => `${m.display_name} (${label(m.role_key)})`).join(', ')) : null,
+    teammates.length ? h('p', { class: 'team' },
+      `You and ${teammates.map((m) => m.display_name).join(' and ')} are both ${label(a.role_key)}, so work together as a team.`) : null,
     a.zone ? h('p', {}, `Sit: ${zoneName(a.zone)}`) : null,
   );
 

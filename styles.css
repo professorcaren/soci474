@@ -44,3 +44,4 @@ pre { white-space: pre-wrap; background: var(--bg); padding: 10px; border-radius
 @media (max-width: 480px) { .bar-row { grid-template-columns: 110px 1fr 32px; } }
 
 .day-picker { width: 100%; font-size: 1.1rem; padding: 0.5rem; margin-bottom: 1rem; }
+.team { font-weight: 600; }
